@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -21,7 +21,7 @@ namespace LucyDesktop {
   DateTime reportPeriod=DateTime.Today;
   bool lastEditable=true;
   public void RefreshEditWindow(){bool editable=Tracking.CanEdit(ViewDate,DateTime.Now);if(editable!=lastEditable){lastEditable=editable;RefreshToday();}}
-  void SetTaskCheck(Reminder task,bool done){if(!Tracking.CanEdit(ViewDate,DateTime.Now)){status.Text="Dünkü kayıtlar saat 12.00'de kapandı.";RefreshToday();return;}Tracking.SetDone(pet.P,task,done,ViewDate,DateTime.Now);pet.Save();RefreshToday();}
+  void SetTaskCheck(Reminder task,bool done){if(!SectionNames.IsTaskList(pet.P,task.Group)&&!Tracking.CanEdit(ViewDate,DateTime.Now)){status.Text="Dünkü kayıtlar saat 12.00'de kapandı.";RefreshToday();return;}Tracking.SetDone(pet.P,task,done,ViewDate,DateTime.Now);pet.Save();RefreshToday();}
   public void NavigateAt(string key,DateTime date){ViewDate=date.Date;if(key=="weekly"||key=="monthly")reportPeriod=date.Date;Navigate(key);}
   void ApplyPagePalette(string key){
    key=SectionNames.Root(pet.P,key);UI.AccentColor=UI.OliveColor;UI.SoftColor=UI.StoneColor;UI.PageBackground=UI.PaperColor;PaletteControlStyles();Background=UI.B(UI.PaperColor);if(new[]{"home","general"}.Contains(key))ViewDate=DateTime.Today;
@@ -63,7 +63,84 @@ namespace LucyDesktop {
    activeMeasurementGrid=grid;page.Children.Add(grid);var remove=UI.Button("Seçili ölçümü sil",()=>{var selected=grid.SelectedItem as Measurement;if(selected==null)return;pet.P.Measurements.Remove(selected);pet.Save();RefreshToday();});remove.Margin=new Thickness(0,12,0,12);remove.HorizontalAlignment=HorizontalAlignment.Left;page.Children.Add(remove);page.Children.Add(UI.Text("Hücrelere çift tıklayıp değerleri değiştirebilirsin. Ölçüm günü hücresinde takvimden o ayın gününü seç. Boş aylara tarih uydurulmaz. Boş aylar sıfır anlamına gelmez.",13,UI.Muted));
   }
   void ReportPage(bool monthly){
-   Heading(monthly?"Aylık ilerleme raporu":"Haftalık kişisel bakım raporu","Rutin kayıtların, kullandığın ürünler ve kendi gözlemlerin.","book");var period=new DatePicker{SelectedDate=reportPeriod,FontFamily=UI.AppFont,FontSize=15,Margin=new Thickness(0,0,0,12),HorizontalAlignment=HorizontalAlignment.Left};period.SelectedDateChanged+=(s,e)=>{if(period.SelectedDate.HasValue){reportPeriod=period.SelectedDate.Value;RefreshToday();}};page.Children.Add(period);DateTime start=monthly?new DateTime(reportPeriod.Year,reportPeriod.Month,1):Reports.WeekStart(reportPeriod);DateTime end=monthly?start.AddMonths(1).AddDays(-1):start.AddDays(6);var report=Reports.Build(pet.P,start,end,monthly);page.Children.Add(UI.Card(UI.Text(report.Intro,16)));var actions=new WrapPanel{Margin=new Thickness(0,0,0,15)};actions.Children.Add(UI.Button("Word belgesi oluştur",()=>{string path=Reports.Export(pet.P,start,end,monthly);status.Text="Rapor Raporlar klasörüne kaydedildi.";Reports.Open(path);},true));actions.Children.Add(UI.Button("Yazdırılabilir raporu aç",()=>{string path=Reports.Export(pet.P,start,end,monthly);Reports.Open(System.IO.Path.ChangeExtension(path,"html"));}));page.Children.Add(actions);foreach(var section in report.Sections){var h=UI.Text(section.Title,19);h.FontWeight=FontWeights.SemiBold;h.Margin=new Thickness(0,8,0,10);page.Children.Add(h);foreach(var paragraph in section.Paragraphs)page.Children.Add(UI.Card(UI.Text(paragraph,14)));if(section.Rows.Count>0){foreach(var row in section.Rows)page.Children.Add(UI.Card(UI.Text(string.Join("  ·  ",row.Select((cell,index)=>section.Headers[index]+": "+cell)),14)));}}
+   Heading(monthly?"Aylık ilerleme raporu":"Haftalık kişisel bakım raporu","Rutin kayıtların, kullandığın ürünler ve kendi gözlemlerin.","book");
+   DateTime start=monthly?new DateTime(reportPeriod.Year,reportPeriod.Month,1):Reports.WeekStart(reportPeriod);
+   DateTime end=monthly?start.AddMonths(1).AddDays(-1):start.AddDays(6);
+   var period=new DatePicker{SelectedDate=reportPeriod,FontFamily=UI.AppFont,FontSize=15,Margin=new Thickness(0,0,0,12),HorizontalAlignment=HorizontalAlignment.Left};
+   period.SelectedDateChanged+=(s,e)=>{if(period.SelectedDate.HasValue){reportPeriod=period.SelectedDate.Value;RefreshToday();}};
+   if(!monthly){
+    var weeks=new WrapPanel{Margin=new Thickness(0,0,0,4)};
+    weeks.Children.Add(UI.Button("← Önceki hafta",()=>NavigateAt("weekly",start.AddDays(-7))));
+    weeks.Children.Add(UI.Button("Bu hafta",()=>NavigateAt("weekly",DateTime.Today)));
+    weeks.Children.Add(UI.Button("Sonraki hafta →",()=>NavigateAt("weekly",start.AddDays(7))));
+    period.VerticalAlignment=VerticalAlignment.Center;
+    period.Margin=new Thickness(4,0,0,8);
+    weeks.Children.Add(period);
+    page.Children.Add(weeks);
+   }else page.Children.Add(period);
+   var report=Reports.Build(pet.P,start,end,monthly);
+   if(!monthly){
+    page.Children.Add(UI.Text(start.ToString("d MMMM",CultureInfo.GetCultureInfo("tr-TR"))+" – "+end.ToString("d MMMM yyyy",CultureInfo.GetCultureInfo("tr-TR")),17));
+    var hint=UI.Text("Tikler kişisel bakım rutinindeki kayıtlarından gelir.",13,UI.Muted);
+    hint.Margin=new Thickness(0,4,0,0);
+    page.Children.Add(hint);
+   }
+   if(monthly){
+    page.Children.Add(UI.Card(UI.Text(report.Intro,16)));
+    var actions=new WrapPanel{Margin=new Thickness(0,0,0,15)};
+    actions.Children.Add(UI.Button("Word belgesi oluştur",()=>{string path=Reports.Export(pet.P,start,end,true);status.Text="Rapor Raporlar klasörüne kaydedildi.";Reports.Open(path);},true));
+    actions.Children.Add(UI.Button("Yazdırılabilir raporu aç",()=>{string path=Reports.Export(pet.P,start,end,true);Reports.Open(System.IO.Path.ChangeExtension(path,"html"));}));
+    page.Children.Add(actions);
+   }
+   foreach(var section in report.Sections)AddReportSection(section,start);
+  }
+  void AddReportSection(ReportSection section,DateTime start){
+   var h=UI.Text(section.Title,19);h.FontWeight=FontWeights.SemiBold;h.Margin=new Thickness(0,8,0,10);page.Children.Add(h);
+   if(section.IsWeeklyRoutineTable||section.IsWeeklyDrinksTable){
+    AddWeeklyReportTable(section,start);
+    foreach(var paragraph in section.Paragraphs){
+     var note=UI.Text(paragraph,13,UI.Muted);note.Margin=new Thickness(0,0,0,5);page.Children.Add(note);
+    }
+    return;
+   }
+   foreach(var paragraph in section.Paragraphs)page.Children.Add(UI.Card(UI.Text(paragraph,14)));
+   foreach(var row in section.Rows)page.Children.Add(UI.Card(UI.Text(string.Join("  ·  ",row.Select((cell,index)=>section.Headers[index]+": "+cell)),14)));
+  }
+  void AddWeeklyReportTable(ReportSection section,DateTime start){
+   bool routine=section.IsWeeklyRoutineTable;
+   var table=new Grid{MinWidth=routine?600:0,Margin=new Thickness(0,0,0,12)};
+   table.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=routine?194:0});
+   for(int col=1;col<section.Headers.Length;col++)
+    table.ColumnDefinitions.Add(new ColumnDefinition{Width=routine?new GridLength(58):new GridLength(1,GridUnitType.Star)});
+
+   for(int row=0;row<=section.Rows.Count;row++){
+    table.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+    var values=row==0?section.Headers:section.Rows[row-1];
+    for(int col=0;col<values.Length;col++){
+     UIElement content;
+     if(!routine||row==0||col==0){
+      var label=UI.Text(routine&&row==0&&col>0?values[col].Replace(" ","\n"):values[col],14);
+      if(col>0)label.TextAlignment=TextAlignment.Center;
+      if(row==0)label.FontWeight=FontWeights.SemiBold;
+      label.VerticalAlignment=VerticalAlignment.Center;
+      content=label;
+     }else{
+      DateTime day=start.AddDays(col-1);
+      bool done=values[col]=="✓";
+      var mark=UI.Text(values[col],14,done?UI.B(UI.OliveColor):UI.Muted);
+      mark.TextAlignment=TextAlignment.Center;
+      mark.VerticalAlignment=VerticalAlignment.Center;
+      if(done)mark.FontWeight=FontWeights.SemiBold;
+      string description=values[0]+" · "+day.ToString("d MMMM yyyy",CultureInfo.GetCultureInfo("tr-TR"))+(done?" · Kayıtlı tik var":" · Kayıtlı tik yok");
+      mark.ToolTip=description;
+      System.Windows.Automation.AutomationProperties.SetName(mark,description);
+      content=mark;
+     }
+     var cell=new Border{Child=content,Padding=new Thickness(7,6,7,6),Background=UI.B(row==0?UI.SoftColor:row%2==0?UI.SurfaceColor:UI.PaperColor),BorderBrush=UI.B(UI.BorderColor),BorderThickness=new Thickness(0,0,1,1)};
+     Grid.SetRow(cell,row);Grid.SetColumn(cell,col);table.Children.Add(cell);
+    }
+   }
+   page.Children.Add(new ScrollViewer{Content=table,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
   }
  }
  public class RoutineRecordEditor:Window {

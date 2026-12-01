@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -64,13 +64,15 @@ namespace LucyDesktop {
   public static void Initialize(Preferences p){
    Lists(p);if(string.IsNullOrWhiteSpace(p.TrackingSince))p.TrackingSince=Key(DateTime.Today);
    EnsureMeasurementYear(p,DateTime.Today.Year);
-   SectionNames.Initialize(p);MeasurementDates.Initialize(p);SyncPlan(p,DateTime.Today);
+   SectionNames.Initialize(p);foreach(var r in p.Reminders.Where(r=>r!=null&&SectionNames.IsTaskList(p,r.Group)))if(!r.TaskCompleted.HasValue)r.TaskCompleted=TaskListDone(p,r);MeasurementDates.Initialize(p);SyncPlan(p,DateTime.Today);
   }
   public static void EnsureMeasurementYear(Preferences p,int year){for(int month=1;month<=12;month++){string prefix=year.ToString("0000")+"-"+month.ToString("00");if(!p.Measurements.Any(m=>(m.Date??"").StartsWith(prefix,StringComparison.Ordinal)))p.Measurements.Add(new Measurement{Id=Guid.NewGuid().ToString("N"),Date=prefix+"-01",Source="Elle girilecek",Notes=""});}}
-  public static void SyncPlan(Preferences p,DateTime date){if(p.Plans==null||p.Reminders==null)return;string day=Key(date);foreach(var r in p.Reminders.Where(r=>r!=null&&r.Group!="general"&&TaskState.ActiveToday(r,date)))if(!p.Plans.Any(i=>i.Date==day&&i.TaskId==r.Id))p.Plans.Add(new PlanItem{TaskId=r.Id,Title=r.Title,Group=r.Group,Date=day});}
+  public static void SyncPlan(Preferences p,DateTime date){if(p.Plans==null||p.Reminders==null)return;string day=Key(date);foreach(var r in p.Reminders.Where(r=>r!=null&&r.Group!="general"&&!SectionNames.IsTaskList(p,r.Group)&&TaskState.ActiveToday(r,date)))if(!p.Plans.Any(i=>i.Date==day&&i.TaskId==r.Id))p.Plans.Add(new PlanItem{TaskId=r.Id,Title=r.Title,Group=r.Group,Date=day});}
   public static bool CanEdit(DateTime day,DateTime now){return day.Date<=now.Date&&now<=day.Date.AddDays(1).AddHours(12);}
-  public static bool Done(Preferences p,Reminder r,DateTime day){var log=p.TaskLogs.LastOrDefault(l=>l.TaskId==r.Id&&l.Date==Key(day));return log!=null?log.Done:r.DoneDate==Key(day);}
+  static bool TaskListDone(Preferences p,Reminder r){if(r.TaskCompleted.HasValue)return r.TaskCompleted.Value;var latest=p.TaskLogs.Where(l=>l.TaskId==r.Id).OrderBy(l=>l.Date,StringComparer.Ordinal).LastOrDefault();return latest!=null?latest.Done:!string.IsNullOrWhiteSpace(r.DoneDate);}
+  public static bool Done(Preferences p,Reminder r,DateTime day){if(SectionNames.IsTaskList(p,r.Group))return TaskListDone(p,r);var log=p.TaskLogs.LastOrDefault(l=>l.TaskId==r.Id&&l.Date==Key(day));return log!=null?log.Done:r.DoneDate==Key(day);}
   public static void SetDone(Preferences p,Reminder r,bool done,DateTime day,DateTime now){
+   if(SectionNames.IsTaskList(p,r.Group)){r.TaskCompleted=done;r.DoneDate="";return;}
    if(!CanEdit(day,now))throw new InvalidOperationException("Bu günün kayıt penceresi kapandı.");
    SyncPlan(p,day);string date=Key(day);var log=p.TaskLogs.LastOrDefault(l=>l.TaskId==r.Id&&l.Date==date);if(log==null){log=new TaskLog{TaskId=r.Id,Date=date};p.TaskLogs.Add(log);}log.Title=r.Title;log.Group=r.Group;log.Done=done;log.RecordedAt=now.ToString("o");if(day.Date==now.Date)r.DoneDate=done?date:"";
   }

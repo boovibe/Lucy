@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -23,6 +23,7 @@ namespace LucyDesktop {
   public static string Parent(Preferences p,string group){var s=p.Sections==null?null:p.Sections.FirstOrDefault(x=>x.Id==group);return s==null?"":s.Parent;}
   public static string Root(Preferences p,string group){string parent=Parent(p,group);if(parent!="")return parent;if(new[]{"morning","evening","sport","products","weekly","monthly","measurements"}.Contains(group))return "care";return group;}
   public static string Title(Preferences p,string group){var s=p.Sections==null?null:p.Sections.FirstOrDefault(x=>x.Id==group);if(s!=null)return s.Name;switch(group){case "care":return "Kişisel bakım rutini";case "shopping":return "Alışveriş listesi";case "daily":return "Ritim";default:return TaskState.GroupName(group);}}
+  public static bool IsTaskList(Preferences p,string group){return group=="daily"||p!=null&&Root(p,group)=="daily";}
   public static bool IsPersonalRoutine(Preferences p,string group){return new[]{"morning","evening","sport"}.Contains(group)||p!=null&&p.Sections!=null&&p.Sections.Any(s=>s.Id==group&&s.Parent=="care");}
   public static bool IsCare(Preferences p,string group){return group!="sport"&&group!="supplements"&&!(p.Sections??new List<UserSection>()).Any(s=>s.Id==group&&s.SectionType=="shower")&&(Parent(p,group)=="care"||group=="morning"||group=="evening");}
  }

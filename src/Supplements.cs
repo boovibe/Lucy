@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -30,13 +30,48 @@ namespace LucyDesktop {
    for(int i=0;i<tasks.Count;i++){
     var task=tasks[i];int row=i+1;var name=UI.Text(task.Title,14);name.VerticalAlignment=VerticalAlignment.Center;cell(name,row,0,false);var quantity=UI.Text(task.Quantity??"",14);quantity.VerticalAlignment=VerticalAlignment.Center;cell(quantity,row,1,false);
     for(int d=0;d<7;d++){
-     DateTime day=supplementWeek.AddDays(d);var check=UI.Check("",Tracking.Done(pet.P,task,day));check.Name="SupplementDay";check.Tag=task.Id+"|"+Tracking.Key(day);check.Margin=new Thickness(0);check.HorizontalAlignment=HorizontalAlignment.Center;check.VerticalAlignment=VerticalAlignment.Center;check.IsEnabled=Tracking.CanEdit(day,DateTime.Now)&&TaskState.ActiveToday(task,day);check.ToolTip=task.Title+" · "+day.ToString("dd MMMM",CultureInfo.GetCultureInfo("tr-TR"));AutomationProperties.SetName(check,check.ToolTip.ToString());check.Checked+=(s,e)=>SetTaskCheckAt(task,true,day);check.Unchecked+=(s,e)=>SetTaskCheckAt(task,false,day);cell(check,row,d+2,false);
+     DateTime day=supplementWeek.AddDays(d);
+     var check=WeeklyTaskDayCheck("SupplementDay",task,day,Tracking.Done(pet.P,task,day),Tracking.CanEdit(day,DateTime.Now)&&TaskState.ActiveToday(task,day));
+     cell(check,row,d+2,false);
     }
     var edit=UI.Button("✎",()=>EditTask(task,"supplements"));edit.Padding=new Thickness(3);edit.Margin=new Thickness(0);edit.VerticalAlignment=VerticalAlignment.Center;edit.ToolTip="Takviyeyi ve miktarını düzenle";AutomationProperties.SetName(edit,task.Title+" miktarını düzenle");cell(edit,row,9,false);
    }
    var viewport=new ScrollViewer{Content=table,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};page.Children.Add(viewport);
    page.Children.Add(UI.Text("Her tik kendi tarihine kaydolur. Bugünün kayıtlarını ve dünkü kayıtları ertesi gün 12.00 sınırına kadar düzenleyebilirsin. Geçmiş haftalar görüntülenir; gelecek günler henüz işaretlenmez.",12,UI.Muted));
   }
-  void SetTaskCheckAt(Reminder task,bool done,DateTime day){if(!Tracking.CanEdit(day,DateTime.Now)){status.Text="Bu günün kayıt penceresi kapandı.";RefreshToday();return;}Tracking.SetDone(pet.P,task,done,day,DateTime.Now);pet.Save();RefreshToday();}
+  CheckBox WeeklyDayCheck(string name,string title,DateTime day,bool done){
+   var check=UI.Check("",done);
+   check.Name=name;
+   check.Margin=new Thickness(0);
+   check.HorizontalAlignment=HorizontalAlignment.Center;
+   check.VerticalAlignment=VerticalAlignment.Center;
+   check.IsEnabled=false;
+   string description=title+" · "+day.ToString("dd MMMM",CultureInfo.GetCultureInfo("tr-TR"));
+   check.ToolTip=description;
+   ToolTipService.SetShowOnDisabled(check,true);
+   AutomationProperties.SetName(check,description);
+   return check;
+  }
+
+  CheckBox WeeklyTaskDayCheck(string name,Reminder task,DateTime day,bool done,bool editable){
+   var check=WeeklyDayCheck(name,task.Title,day,done);
+   check.Tag=task.Id+"|"+Tracking.Key(day);
+   check.IsEnabled=editable;
+   check.Checked+=(s,e)=>SetTaskCheckAt(task,true,day);
+   check.Unchecked+=(s,e)=>SetTaskCheckAt(task,false,day);
+   return check;
+  }
+
+  void SetTaskCheckAt(Reminder task,bool done,DateTime day){
+   var now=DateTime.Now;
+   if(!Tracking.CanEdit(day,now)){
+    status.Text="Bu günün kayıt penceresi kapandı.";
+    RefreshToday();
+    return;
+   }
+   Tracking.SetDone(pet.P,task,done,day,now);
+   pet.Save();
+   RefreshToday();
+  }
  }
 }

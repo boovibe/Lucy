@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -13,19 +13,35 @@ namespace LucyDesktop {
   bool InRitim(Reminder r,string group){return group=="daily"?SectionNames.Root(pet.P,r.Group)=="daily":r.Group==group;}
   void Ritim(string group){
    var ink=UI.Ink;
-   if(group=="daily"){Heading("Ritim","Bir alt kategori seç; görevlerini kendi yerinde gör.","check");ShowSections("daily");return;}
+   if(group=="daily"){Heading("Ritim","Bir görev listesi seç; kendi hızında ilerle.","check");ShowSections("daily");return;}
+   var back=UI.Button("← Ritim ana sayfasına dön",()=>Navigate("daily"));back.Name="RitimBack";back.HorizontalAlignment=HorizontalAlignment.Left;back.Margin=new Thickness(0,0,0,14);page.Children.Add(back);
    var header=new DockPanel{Margin=new Thickness(0,0,0,20)};
    var add=UI.Button("+ Yeni görev",()=>EditTask(null,group),true);add.Name="RitimAdd";add.VerticalAlignment=VerticalAlignment.Center;add.ToolTip=SectionNames.Title(pet.P,group)+" içine görev ekle";DockPanel.SetDock(add,Dock.Right);header.Children.Add(add);
-   var titles=new StackPanel();titles.Children.Add(UI.Text("RİTİM / "+ViewDate.ToString("dd MMMM",System.Globalization.CultureInfo.GetCultureInfo("tr-TR")),13,UI.B(UI.ClayColor)));
+   var titles=new StackPanel();titles.Children.Add(UI.Text("RİTİM / GÖREV LİSTESİ",13,UI.B(UI.ClayColor)));
    titles.Children.Add(UI.Text(SectionNames.Title(pet.P,group),28,ink));titles.Children.Add(UI.Text("Her şeyi aynı anda yapman gerekmiyor.",13,UI.Muted));header.Children.Add(titles);page.Children.Add(header);
    var focus=new DockPanel();var start=UI.Button(pet.FocusActive?"Odak turunu bitir":"25 dakika odaklan",()=>{if(pet.FocusActive)pet.EndFocus();else pet.StartFocus();},true);DockPanel.SetDock(start,Dock.Right);focus.Children.Add(start);focus.Children.Add(UI.Text(pet.FocusActive?"Odak zamanı. Kendine biraz alan aç.":"Şimdi tek bir şey. Küçük bir adımla başla.",16,ink));var fc=UI.Card(focus);fc.Background=UI.B(UI.StoneColor);page.Children.Add(fc);
-   var all=pet.P.Reminders.Where(r=>InRitim(r,group)).OrderBy(r=>r.Order).ToList();var today=all.Where(r=>TaskState.ActiveToday(r,ViewDate)).ToList();int done=today.Count(r=>Tracking.Done(pet.P,r,ViewDate));
-   var stats=new StackPanel();stats.Children.Add(UI.Text(done+" / "+today.Count+" görev tamamlandı",17,ink));stats.Children.Add(new ProgressBar{Minimum=0,Maximum=Math.Max(1,today.Count),Value=done,Height=5,Foreground=UI.B(UI.OliveColor),Background=UI.B(UI.StoneColor),BorderThickness=new Thickness(0),Margin=new Thickness(0,12,0,0)});page.Children.Add(UI.Card(stats));
+   var all=pet.P.Reminders.Where(r=>InRitim(r,group)).OrderBy(r=>r.Order).ToList();int done=all.Count(r=>Tracking.Done(pet.P,r,ViewDate));
+   var stats=new StackPanel();stats.Children.Add(UI.Text(done+" / "+all.Count+" görev tamamlandı",17,ink));stats.Children.Add(new ProgressBar{Minimum=0,Maximum=Math.Max(1,all.Count),Value=done,Height=5,Foreground=UI.B(UI.OliveColor),Background=UI.B(UI.StoneColor),BorderThickness=new Thickness(0),Margin=new Thickness(0,12,0,0)});page.Children.Add(UI.Card(stats));
    var controls=new WrapPanel{Margin=new Thickness(0,6,0,15)};foreach(string f in new[]{"all","open","done"}){string key=f;string label=f=="all"?"Tüm görevler":f=="open"?"Yapılacaklar":"Tamamlanan";var button=UI.Button(label,()=>{ritimFilter=key;RefreshToday();},ritimFilter==f);button.Name="RitimFilter_"+f;controls.Children.Add(button);}page.Children.Add(controls);
-   AddDateAndRoutineRecord(group);
    var shown=all.Where(r=>ritimFilter=="all"||(ritimFilter=="done")==Tracking.Done(pet.P,r,ViewDate)).ToList();
    var grid=new Grid{Name="RitimTasks"};grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition());for(int i=0;i<shown.Count;i++){if(i%2==0)grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});var card=TaskCard(shown[i],true);card.Margin=new Thickness(0,0,10,12);Grid.SetColumn(card,i%2);Grid.SetRow(card,i/2);grid.Children.Add(card);}page.Children.Add(grid);
    if(shown.Count==0)page.Children.Add(UI.Card(UI.Text(ritimFilter=="done"?"Tamamladığın görevler burada görünecek.":"Burada biraz alan var. Yeni bir görevle başlayabilirsin.",15,UI.Muted)));
+  }
+ }
+ internal static class RitimTaskTests {
+  public static void Run(Action<bool,string> check){
+   var p=Preferences.Defaults();var group=new UserSection{Id="task-list-test",Parent="daily",Name="Görevler"};p.Sections.Add(group);
+   var old=new DateTime(2026,1,1);var now=new DateTime(2026,11,29,14,0,0);
+   var task=new Reminder{Id="persistent-task",Group=group.Id,DoneDate=Tracking.Key(old),NoNotification=false,Time="14:00"};p.Reminders.Add(task);
+   Tracking.Initialize(p);check(Tracking.Done(p,task,now)&&task.TaskCompleted==true,"Existing completed Ritim tasks migrate without losing their state");
+   check(!Scheduler.Due(task,now,now.AddHours(-1)),"Completed Ritim tasks do not notify again on later days");
+   int logCount=p.TaskLogs.Count;Tracking.SetDone(p,task,false,old,now);Tracking.Initialize(p);
+   check(!Tracking.Done(p,task,now.AddDays(1))&&p.TaskLogs.Count==logCount,"Ritim tasks can be reopened without a daily cutoff or daily log");
+   Tracking.SetDone(p,task,true,old,now);Tracking.SyncPlan(p,now.AddDays(1));
+   check(!p.Plans.Any(i=>i.TaskId==task.Id),"Ritim task lists do not generate recurring daily plans");
+   using(var stream=new MemoryStream()){var serializer=new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Preferences));serializer.WriteObject(stream,p);stream.Position=0;var restored=(Preferences)serializer.ReadObject(stream);Store.Validate(restored);var copy=restored.Reminders.Single(r=>r.Id==task.Id);check(Tracking.Done(restored,copy,now.AddDays(30)),"Ritim completion survives serialization and reopening");Tracking.SetDone(restored,copy,false,old,now);stream.SetLength(0);serializer.WriteObject(stream,restored);stream.Position=0;restored=(Preferences)serializer.ReadObject(stream);Store.Validate(restored);check(!Tracking.Done(restored,restored.Reminders.Single(r=>r.Id==task.Id),now),"Reopened Ritim tasks stay open after serialization despite legacy completion");}
+   var logged=new Reminder{Id="legacy-log-task",Group=group.Id};p.Reminders.Add(logged);p.TaskLogs.Add(new TaskLog{TaskId=logged.Id,Date=Tracking.Key(old),Done=true});Tracking.Initialize(p);check(logged.TaskCompleted==true,"Legacy daily logs migrate to persistent Ritim completion");
+   var routine=p.Reminders.First(r=>r.Group=="morning");Tracking.SetDone(p,routine,true,now,now);check(Tracking.Done(p,routine,now)&&!Tracking.Done(p,routine,now.AddDays(1)),"Personal care routines retain their daily completion behavior");
   }
  }
  internal static class RitimQA {
@@ -45,14 +61,25 @@ namespace LucyDesktop {
    window.Navigate(section.Id);window.RenderPage(Path.Combine(folder,"ritim-category.png"));
    check(Walk(window).OfType<TextBlock>().Any(t=>t.Text==task.Title)&&!Walk(window).OfType<TextBlock>().Any(t=>t.Text=="Diğer kategorinin görevi"),"Opening a category shows only its own tasks");
    check(Walk(window).OfType<Button>().Any(b=>b.Name=="RitimAdd"),"New-task action is available inside its target category");
-   Exception editorError=null;var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};timer.Tick+=(s,e)=>{timer.Stop();try{var editor=window.OwnedWindows.OfType<ReminderEditor>().Single();Walk(editor).OfType<TextBox>().Single(t=>t.Name=="ReminderTitle").Text="kategoriye yeni görev";Walk(editor).OfType<Button>().Single(b=>(b.Content as string)=="Kaydet").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}catch(Exception ex){editorError=ex;foreach(Window owned in window.OwnedWindows)owned.Close();}};timer.Start();Walk(window).OfType<Button>().Single(b=>b.Name=="RitimAdd").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));if(editorError!=null)throw editorError;
+   check(!Walk(window).OfType<ComboBox>().Any()&&!Walk(window).OfType<TextBlock>().Any(t=>t.Text.Contains("kayıtlarını")||t.Text.Contains("kayıt penceresi")),"Ritim task lists have no date selector or daily record cutoff");
+   check(Walk(window).OfType<TextBlock>().Any(t=>t.Text=="RİTİM / GÖREV LİSTESİ"),"List header is a task list without a date");
+   Exception editorError=null;var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};timer.Tick+=(s,e)=>{timer.Stop();try{var editor=window.OwnedWindows.OfType<ReminderEditor>().Single();check(Walk(editor).OfType<CheckBox>().Single(b=>b.Name=="ReminderNotification").IsChecked==false,"New Ritim tasks default to no timed notification");Walk(editor).OfType<TextBox>().Single(t=>t.Name=="ReminderTitle").Text="kategoriye yeni görev";Walk(editor).OfType<Button>().Single(b=>(b.Content as string)=="Kaydet").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}catch(Exception ex){editorError=ex;foreach(Window owned in window.OwnedWindows)owned.Close();}};timer.Start();Walk(window).OfType<Button>().Single(b=>b.Name=="RitimAdd").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));if(editorError!=null)throw editorError;
    check(pet.P.Reminders.Any(r=>r.Title=="Kategoriye yeni görev"&&r.Group==section.Id),"New-task button saves into the currently open category");
    var box=Walk(window).OfType<CheckBox>().First(b=>System.Windows.Automation.AutomationProperties.GetName(b)==task.Title+" tamamlandı");box.IsChecked=true;
    check(Tracking.Done(pet.P,task,DateTime.Today),"Ritim checkbox saves completion through Lucy tracking");
+   window.NavigateAt(section.Id,DateTime.Today.AddDays(-10));
+   var persistent=Walk(window).OfType<CheckBox>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==task.Title+" tamamlandı");
+   check(persistent.IsChecked==true&&persistent.IsEnabled,"Ritim completion and editing are independent of the selected routine date");
+   persistent.IsChecked=false;check(!Tracking.Done(pet.P,task,DateTime.Today.AddDays(1)),"A completed Ritim task can be reopened without a daily cutoff");
+   Walk(window).OfType<CheckBox>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==task.Title+" tamamlandı").IsChecked=true;
+   window.RenderPage(Path.Combine(folder,"ritim-task-list.png"));
    Walk(window).OfType<Button>().First(b=>b.Name=="RitimFilter_open").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    check(!Walk(window).OfType<TextBlock>().Any(t=>t.Text==task.Title),"Open filter hides completed tasks");
    Walk(window).OfType<Button>().First(b=>b.Name=="RitimFilter_done").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    check(Walk(window).OfType<TextBlock>().Any(t=>t.Text==task.Title),"Completed filter shows completed tasks");
+   Walk(window).OfType<Button>().Single(b=>b.Name=="RitimBack").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   check(!Walk(window).OfType<Button>().Any(b=>b.Name=="RitimAdd"||b.Name=="RitimBack"),"Labeled Ritim back button returns directly to the list overview");
+   window.Navigate(section.Id);
    var back=Walk(window).OfType<Button>().Single(b=>b.Name=="CategoryBack");check(back.Visibility==Visibility.Visible,"Category has a persistent visible back button");back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    check(!Walk(window).OfType<Button>().Any(b=>b.Name=="RitimAdd")&&back.Visibility==Visibility.Collapsed,"Back returns directly to the Ritim category screen");
    window.Navigate("care");check(UI.AccentColor==UI.OliveColor,"Care uses the same requested palette");window.RenderPage(Path.Combine(folder,"lucy-care.png"));

@@ -1,0 +1,25 @@
+# Sanatta bugün: görsel kaynakları
+
+Müze kayıtlarına karttaki **Eseri aç** düğmesinden ulaşabilirsin. Aşağıdaki küçük resimler, Wikimedia Commons’ta kamu malı olarak işaretlenmiş görsellerdir.
+
+- 11320.jpg — [Âdem](https://commons.wikimedia.org/wiki/File:Auguste_Rodin's_Adam_at_the_Art_Institute_of_Chicago%2C_1924_photo.jpg)
+- 14572.jpg — [Şapkacı Dükkânı](https://commons.wikimedia.org/wiki/File:Hilaire_Germain_Edgar_Degas_-_The_Millinery_Shop_-_1933.428_-_Art_Institute_of_Chicago.jpg)
+- 14586.jpg — [Şairin Bahçesi](https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_The_Poet's_Garden_-_1933.433_-_Art_Institute_of_Chicago.jpg)
+- 14620.jpg — [Pourville’de Uçurum Yolu](https://commons.wikimedia.org/wiki/File:Claude_Monet_-_Cliff_Walk_at_Pourville_-_Google_Art_Project.jpg)
+- 14655.jpg — [İki Kız Kardeş (Terasta)](https://commons.wikimedia.org/wiki/File:Pierre-Auguste_Renoir_-_Two_Sisters_(On_the_Terrace)_-_1933.455_-_Art_Institute_of_Chicago.jpg)
+- 16568.jpg — [Nilüferler](https://commons.wikimedia.org/wiki/File:Claude_Monet_-_Water_Lilies_-_1933.1157_-_Art_Institute_of_Chicago.jpg)
+- 16571.jpg — [Normandiya Treninin Gelişi](https://commons.wikimedia.org/wiki/File:Claude_Monet_-_Arrival_of_the_Normandy_Train%2C_Gare_Saint-Lazare_-_Google_Art_Project.jpg)
+- 20684.jpg — [Paris Sokağı; Yağmurlu Gün](https://commons.wikimedia.org/wiki/File:Gustave_Caillebotte_-_Paris_Street%2C_Rainy_Day_-_1964.336_-_Art_Institute_of_Chicago.jpg)
+- 24645.jpg — [Kanagawa Açıklarında Büyük Dalga](https://commons.wikimedia.org/wiki/File:Katsushika_Hokusai_-_The_Great_Wave_off_the_Coast_of_Kanagawa.jpg) (aynı ahşap baskının Tokyo Fuji Sanat Müzesi’ndeki nüshası)
+- 25865.jpg — [Ringa Ağı](https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_The_Herring_Net_-_Google_Art_Project.jpg)
+- 27987.jpg — [Jacques ve Berthe Lipchitz](https://commons.wikimedia.org/wiki/File:Amedeo_Modigliani_-_Jacques_and_Berthe_Lipchitz_-_Google_Art_Project.jpg)
+- 27992.jpg — [Grande Jatte Adası’nda Pazar](https://commons.wikimedia.org/wiki/File:Georges_Seurat_-_Un_dimanche_apr%C3%A8s-midi_%C3%A0_l'%C3%AEle_de_la_Grande_Jatte.jpg)
+- 28560.jpg — [Yatak Odası](https://commons.wikimedia.org/wiki/File:Van_Gogh_-_The_Bedroom%2C_1889_Chicago.jpg)
+- 61603.jpg — [Paris Operası’nda Bale](https://commons.wikimedia.org/wiki/File:Edgar_Degas_-_Ballet_at_the_Paris_Op%C3%A9ra_-_Google_Art_Project_2.jpg)
+- 64818.jpg — [Buğday Yığınları (Yaz Sonu)](https://commons.wikimedia.org/wiki/File:Claude_Monet_-_Stacks_of_Wheat_(End_of_Summer)_-_1985.1103_-_Art_Institute_of_Chicago.jpg)
+- 80607.jpg — [Otoportre](https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Self-Portrait_-_1954.326_-_Art_Institute_of_Chicago.jpg)
+- 87479.jpg — [Meryem’in Göğe Yükselişi](https://commons.wikimedia.org/wiki/File:Domenikos_Theotok%C3%B3poulos%2C_called_El_Greco_-_The_Assumption_of_the_Virgin_-_Google_Art_Project.jpg)
+- 87643.jpg — [Mezardaki İki Havari](https://commons.wikimedia.org/wiki/File:Henry_Ossawa_Tanner_-_The_Two_Disciples_at_the_Tomb_-_1906.300_-_Art_Institute_of_Chicago.jpg)
+- 100829.jpg — [Açık Mavi Kadifede Manolyalar](https://commons.wikimedia.org/wiki/File:Martin_Johnson_Heade_-_Magnolias_on_Light_Blue_Velvet_Cloth_-_1983.791_-_Art_Institute_of_Chicago.jpg)
+- 111436.jpg — [Elma Sepeti](https://commons.wikimedia.org/wiki/File:Paul_C%C3%A9zanne_-_The_Basket_of_Apples_-_1926.252_-_Art_Institute_of_Chicago.jpg)
+- 111442.jpg — [Çocuğun Banyosu](https://commons.wikimedia.org/wiki/File:Mary_Cassatt_-_The_Child's_Bath_-_1910.2_-_Art_Institute_of_Chicago.jpg)

@@ -19,7 +19,7 @@ namespace LucyDesktop {
   public static double Clamp(double x,double min,double max){return Math.Max(min,Math.Min(max,x));}
  }
 
- enum AdventureMove { Walk, Aim, Hop, Peek, EdgeLeap, Bump, Dazed, Roll, Groom, Butterfly, Stalk, Pounce, Turn, IceCream, Pizza, Doner, Retreat, Charge, Settle, Nap, Wake, Welcome, Idle }
+ enum AdventureMove { Walk, Aim, Hop, Peek, EdgeLeap, Bump, Dazed, Roll, Groom, Butterfly, Stalk, Pounce, Turn, IceCream, Pizza, Doner, Retreat, Charge, Settle, Nap, Wake, Welcome, Idle, KissRise, KissTurn, KissApproach, KissContact, KissBack, KissTurnBack, KissRun }
 
  sealed class AdventureBeat {
   public AdventureMove Move;
@@ -32,6 +32,7 @@ namespace LucyDesktop {
   public bool Speak;
   public double Started, Duration, Size;
   public Point Home, Cursor;
+  public Rect CameraArea=Rect.Empty;
   public AdventureStage Stage;
   public readonly List<AdventureBeat> Beats=new List<AdventureBeat>();
 
@@ -51,7 +52,7 @@ namespace LucyDesktop {
   AdventureFrame creamMotion,idleMotion,sleepMotion;
   int nextWall;
   readonly HashSet<int> playedScenes=new HashSet<int>();
-  static readonly int[] SceneOrder={11,20,50,25,10,23,12,21,51,24,13,22};
+  static readonly int[] SceneOrder={CameraKiss*10,11,20,50,25,10,23,12,21,51,24,13,22};
   int lastScene=-1;
   static readonly int[] CookingFrames={0,1,2,0,1,2,3};
   static readonly int[] GroomFrames={0,1,2,1,2,0,1,2,3,2,0};
@@ -97,8 +98,9 @@ namespace LucyDesktop {
    StartNextAdventure(allowed);
   }
 
-  bool StartNextAdventure(int[] allowed,bool cornerOnly=false){
-   var eligible=SceneOrder.Where(id=>allowed.Contains(id/10)&&(P.Skin!="cream"||id/10!=2||id==20)).ToArray();
+  bool StartNextAdventure(int[] allowed,bool cornerOnly=false,bool manual=false){
+   var eligible=SceneOrder.Where(id=>id/10==CameraKiss?manual&&P.Skin!="cream":
+    allowed.Contains(id/10)&&(P.Skin!="cream"||id/10!=2||id==20)).ToArray();
    if(eligible.Length==0)return false;
    bool newRound=eligible.All(playedScenes.Contains);
    int idToPlay=eligible.FirstOrDefault(id=>(newRound||!playedScenes.Contains(id))
@@ -122,7 +124,7 @@ namespace LucyDesktop {
    if(allowed.Length==0){Say(new Notice{Title="Bir hareket seçelim",Text="Şu anda etkin bir hareket seçilmemiş."},true);return;}
    if(settings!=null)settings.Close();
    if(userHidden)ShowPet();
-   StartNextAdventure(allowed);
+   StartNextAdventure(allowed,manual:true);
   }
 
   Point MascotFloor(Point windowPosition){return windowPosition+new Vector(Width/2,195+P.Size*.96);}
@@ -138,7 +140,10 @@ namespace LucyDesktop {
    var start=parkedAway?MascotFloor(new Point(Left,Top)):home;
    var a=new AdventureSession{Kind=kind,Variant=variant,Size=size,Home=home,Cursor=start,Speak=P.Chats&&random.Next(3)==0};
 
-   PlanAdventure(a,area,variant,wall);
+   if(kind==CameraKiss){
+    LoadCameraKiss();
+    PlanCameraKiss(a);
+   }else PlanAdventure(a,area,variant,wall);
    ShowAdventure(a,area);
   }
 
@@ -304,6 +309,7 @@ namespace LucyDesktop {
 
   void DrawAdventure(AdventureSession a,AdventureBeat beat,double elapsed){
    double u=AdventureMath.Clamp(elapsed/beat.Duration,0,1);
+   if(IsCameraMove(beat.Move)){DrawCameraKiss(a,beat,elapsed,u);return;}
    double pace=u-.88*Math.Sin(2*Math.PI*u)/(2*Math.PI);
    var floor=AdventureMath.Lerp(beat.From,beat.To,pace);
    double s=a.Size,lift=0,sx=beat.Facing,sy=1,angle=0,shadow=1;
@@ -432,9 +438,10 @@ namespace LucyDesktop {
    }
    bool sleeping=frame==Asleep;
    if(sleeping)sx=1;
-   var source=P.Skin=="cream"?creamMotion:sleeping?sleepMotion:beat.Move==AdventureMove.Idle||beat.Move==AdventureMove.Welcome?idleMotion:motionFrames[frame];
+   bool useCream=P.Skin=="cream"&&a.Kind!=CameraKiss;
+   var source=useCream?creamMotion:sleeping?sleepMotion:beat.Move==AdventureMove.Idle||beat.Move==AdventureMove.Welcome?idleMotion:motionFrames[frame];
    a.Stage.Draw(source,beat,floor,lift,sx,sy,angle,elapsed,u,shadow,a.Speak&&beat.Move==AdventureMove.Nap&&beat.To!=a.Home,sleeping,
-    adjacentFrame>=0&&P.Skin!="cream"?motionFrames[adjacentFrame]:null,poseBlend);
+    adjacentFrame>=0&&!useCream?motionFrames[adjacentFrame]:null,poseBlend);
   }
 
   void FinishAdventure(AdventureSession a,double time){
@@ -580,17 +587,20 @@ namespace LucyDesktop {
    try{
     var beat=a.Beats.First(b=>b.Move==move);
     DrawAdventure(a,beat,beat.Duration*(move==AdventureMove.Bump?.43:.46));
-    a.Stage.UpdateLayout();
-    var area=a.Stage.Area;
-    var visual=new DrawingVisual();
-    var brush=new VisualBrush(a.Stage.Surface){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,a.Stage.Width,a.Stage.Height),Stretch=Stretch.Fill};
-    using(var drawing=visual.RenderOpen()){
-     drawing.DrawRectangle(UI.B("#EDF0F8"),null,new Rect(0,0,area.Width,area.Height));
-     drawing.DrawRectangle(brush,null,new Rect(a.Stage.Left-area.Left,a.Stage.Top-area.Top,a.Stage.Width,a.Stage.Height));
-    }
-    Snapshot(visual,path,(int)area.Width,(int)area.Height);
+    SaveAdventureStage(a,path);
    }finally{EndAdventure();}
    if(Left!=originalLeft||Top!=originalTop||Topmost!=originalTopmost)throw new InvalidOperationException("Adventure moved the home window.");
+  }
+  void SaveAdventureStage(AdventureSession a,string path){
+   a.Stage.UpdateLayout();
+   var area=a.CameraArea.IsEmpty?a.Stage.Area:a.CameraArea;
+   var visual=new DrawingVisual();
+   var brush=new VisualBrush(a.Stage.Surface){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,a.Stage.Width,a.Stage.Height),Stretch=Stretch.Fill};
+   using(var drawing=visual.RenderOpen()){
+    drawing.DrawRectangle(UI.B("#EDF0F8"),null,new Rect(0,0,area.Width,area.Height));
+    drawing.DrawRectangle(brush,null,new Rect(a.Stage.Left-area.Left,a.Stage.Top-area.Top,a.Stage.Width,a.Stage.Height));
+   }
+   Snapshot(visual,path,(int)area.Width,(int)area.Height);
   }
  }
 
@@ -631,7 +641,7 @@ namespace LucyDesktop {
   }
  }
 
- sealed class AdventureStage:Window {
+ sealed partial class AdventureStage:Window {
   public readonly Rect Area;
   public readonly Canvas Surface=new Canvas();
   public readonly Image Actor=new Image{Stretch=Stretch.Fill,Cursor=System.Windows.Input.Cursors.Hand,ToolTip="Tıkla: köşeye dön · Sağ tıkla: menü"};
@@ -642,6 +652,7 @@ namespace LucyDesktop {
    Background=UI.B("#FAF5EB"),Child=new TextBlock{Text="Çok yoruldum… Biraz da burada uyuyalım.",TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,FontSize=12},IsHitTestVisible=false};
   readonly Ellipse shadow=new Ellipse{Fill=Brushes.Black,Effect=new BlurEffect{Radius=5},IsHitTestVisible=false};
   readonly Canvas butterfly=MakeButterfly();
+  readonly TransformGroup actorTransforms=new TransformGroup();
   readonly ScaleTransform stretch=new ScaleTransform();
   readonly RotateTransform tilt=new RotateTransform();
   readonly ScaleTransform wings=new ScaleTransform();
@@ -659,6 +670,7 @@ namespace LucyDesktop {
    double above=size*1.22+Math.Max(size*.56,area.Height*.20);
    bounds=new Rect(bounds.Left-side,bounds.Top-above,bounds.Width+2*side,bounds.Height+above+size*.35);
    bounds.Intersect(area);
+   if(scene.Kind==PetWindow.CameraKiss)bounds=scene.CameraArea;
    Title="Lucy • Dolaşıyor";
    Left=bounds.Left;Top=bounds.Top;Width=bounds.Width;Height=bounds.Height;
    WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
@@ -668,10 +680,9 @@ namespace LucyDesktop {
    Surface.Children.Add(shadow);
    Actor.Width=Actor.Height=size;
    Actor.RenderTransformOrigin=new Point(.5,.86);
-   var transforms=new TransformGroup();
-   transforms.Children.Add(stretch);
-   transforms.Children.Add(tilt);
-   Actor.RenderTransform=transforms;
+   actorTransforms.Children.Add(stretch);
+   actorTransforms.Children.Add(tilt);
+   Actor.RenderTransform=actorTransforms;
    RenderOptions.SetBitmapScalingMode(Actor,BitmapScalingMode.HighQuality);
    previousPose.Width=previousPose.Height=size;
    RenderOptions.SetBitmapScalingMode(previousPose,BitmapScalingMode.HighQuality);
@@ -688,6 +699,7 @@ namespace LucyDesktop {
     Surface.Children.Add(welcomeCaption);
    }
    butterfly.IsHitTestVisible=false;
+   butterfly.Visibility=Visibility.Collapsed;
    butterfly.RenderTransform=wings;
    Surface.Children.Add(butterfly);
    Surface.Children.Add(impact);
@@ -695,6 +707,7 @@ namespace LucyDesktop {
     particles[i]=new Ellipse{IsHitTestVisible=false};
     Surface.Children.Add(particles[i]);
    }
+   if(scene.Kind==PetWindow.CameraKiss)InstallCameraLayers();
    SourceInitialized+=(s,e)=>{
     var handle=new WindowInteropHelper(this).Handle;
     Native.SetWindowLong(handle,-20,Native.GetWindowLong(handle,-20)|0x08000000|0x00000080);
@@ -734,11 +747,18 @@ namespace LucyDesktop {
    double anchorX=floor.X-Left,anchorY=floor.Y-Top;
 
    if(beat!=currentBeat){
+    ClearGlassContact();
     previousPose.Source=Actor.Source;
+    previousPose.Width=Actor.Width;
+    previousPose.Height=Actor.Height;
+    previousPose.OpacityMask=Actor.OpacityMask;
     previousPose.RenderTransformOrigin=Actor.RenderTransformOrigin;
     previousPose.RenderTransform=Actor.RenderTransform.CloneCurrentValue();
     Canvas.SetLeft(previousPose,anchorX-size*.5);
     Canvas.SetTop(previousPose,anchorY-size*previousPose.RenderTransformOrigin.Y-lift);
+    Actor.Width=Actor.Height=size;
+    Actor.OpacityMask=null;
+    Actor.RenderTransform=actorTransforms;
     currentBeat=beat;
    }
    // Movement keyframes are discrete poses. Only the return to the home portrait dissolves.
@@ -753,13 +773,7 @@ namespace LucyDesktop {
    Canvas.SetLeft(Actor,anchorX-size*.5+poseOffset.X);
    Canvas.SetTop(Actor,anchorY-size*frame.Anchor-lift+poseOffset.Y);
 
-   double footprint=Math.Min(1,Math.Abs(sx));
-   double width=size*.52*footprint/(1+Math.Max(0,air)/size);
-   shadow.Width=width;
-   shadow.Height=Math.Max(3,width*.13);
-   shadow.Opacity=.17*footprint*shadowWeight/(1+Math.Max(0,air)/size*3);
-   Canvas.SetLeft(shadow,anchorX-width*.5);
-   Canvas.SetTop(shadow,anchorY-shadow.Height*.45);
+   DrawFootShadow(anchorX,anchorY,Math.Min(1,Math.Abs(sx)),air,shadowWeight);
 
    if(welcomeCaption!=null){
     welcomeCaption.Visibility=move==AdventureMove.Welcome?Visibility.Visible:Visibility.Collapsed;
@@ -780,6 +794,15 @@ namespace LucyDesktop {
     Canvas.SetLeft(napCaption,AdventureMath.Clamp(anchorX-100,Area.Left-Left+3,Area.Right-Left-203));
     Canvas.SetTop(napCaption,AdventureMath.Clamp(anchorY-size*.69-42,Area.Top-Top+3,Area.Bottom-Top-45));
    }
+  }
+
+  void DrawFootShadow(double x,double y,double footprint,double air,double weight){
+   double width=size*.52*footprint/(1+Math.Max(0,air)/size);
+   shadow.Width=width;
+   shadow.Height=Math.Max(3,width*.13);
+   shadow.Opacity=.17*footprint*weight/(1+Math.Max(0,air)/size*3);
+   Canvas.SetLeft(shadow,x-width*.5);
+   Canvas.SetTop(shadow,y-shadow.Height*.45);
   }
 
   void DrawButterfly(AdventureBeat beat,Point floor,double time,double progress){

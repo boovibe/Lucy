@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -35,6 +35,7 @@ namespace LucyDesktop {
   [DataMember] public bool WeekdaysOnly;
   [DataMember] public string LastTriggered = "";
   [DataMember] public string DoneDate = "";
+  [DataMember(EmitDefaultValue=false)] public bool? TaskCompleted;
   [DataMember] public string Kind = "custom";
   [DataMember] public string Group = "daily";
   [DataMember] public string Icon = "check";
@@ -66,6 +67,7 @@ namespace LucyDesktop {
   [DataMember] public bool MeasurementImportDone;
   [DataMember] public bool SoundEnabled = true;
   [DataMember] public bool Adventures = true;
+  [DataMember(EmitDefaultValue=false)] public string ArtSeenDate;
   [DataMember] public bool MotionReviewPending;
   [DataMember] public int[] AllowedMotions = new[]{1,2,5};
   [DataMember] public List<ShoppingItem> Shopping = new List<ShoppingItem>();
@@ -145,7 +147,7 @@ namespace LucyDesktop {
    return a==b?false:(a<b?t>=a&&t<b:t>=a||t<b);
   }
   public static bool Due(Reminder r,DateTime now,DateTime sessionStart) {
-   if(!r.Enabled||r.NoNotification||r.DoneDate==now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))return false;
+   if(!r.Enabled||r.NoNotification||r.TaskCompleted==true||r.DoneDate==now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))return false;
    if(r.WeekdaysOnly&&(now.DayOfWeek==DayOfWeek.Saturday||now.DayOfWeek==DayOfWeek.Sunday))return false;
    DateTime last; bool has=DateTime.TryParse(r.LastTriggered,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out last);
    if(r.EveryMinutes>0) { var basis=has?last:sessionStart; return now>=basis&&now-basis>=TimeSpan.FromMinutes(r.EveryMinutes); }
@@ -253,7 +255,7 @@ namespace LucyDesktop {
   }
   public static void MakeIcon(string path){var sprite=Frame(Load("lucy-sprites.png"),0);var visual=new DrawingVisual();using(var dc=visual.RenderOpen())dc.DrawImage(sprite,new Rect(0,0,256,256));var image=new RenderTargetBitmap(256,256,96,96,PixelFormats.Pbgra32);image.Render(visual);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));using(var memory=new MemoryStream()){png.Save(memory);var bytes=memory.ToArray();using(var writer=new BinaryWriter(File.Create(path))){writer.Write((ushort)0);writer.Write((ushort)1);writer.Write((ushort)1);writer.Write((byte)0);writer.Write((byte)0);writer.Write((byte)0);writer.Write((byte)0);writer.Write((ushort)1);writer.Write((ushort)32);writer.Write(bytes.Length);writer.Write(22);writer.Write(bytes);}}}
  }
- public class Notice {public string Title,Text,Url; public Reminder Reminder; public bool AllowDone,PlaySound; public Action OpenAction; public Func<bool> StillRelevant;public string ActionLabel;public DateTime ValidUntil;}
+ public class Notice {public string Title,Text,Url; internal ArtCard Artwork; public Reminder Reminder; public bool AllowDone,PlaySound; public Action OpenAction; public Func<bool> StillRelevant;public string ActionLabel;public DateTime ValidUntil;}
  public partial class PetWindow:Window {
   public Preferences P;
   public readonly Canvas Root=new Canvas();
@@ -326,8 +328,14 @@ namespace LucyDesktop {
    var stack=new StackPanel();
    var header=new DockPanel();var close=UI.Button("×",()=>HideBubble());close.Padding=new Thickness(7,0,7,0);close.MinHeight=22;close.Margin=new Thickness(5,0,0,0);DockPanel.SetDock(close,Dock.Right);header.Children.Add(close);
    bubbleTitle=UI.Text("Lucy",12,UI.B(UI.ClayColor));bubbleTitle.FontFamily=UI.HeadingFont;bubbleTitle.FontWeight=FontWeights.SemiBold;bubbleTitle.Margin=new Thickness(0,3,0,5);header.Children.Add(bubbleTitle);stack.Children.Add(header);
-   bubbleText=UI.Text("",13);bubbleText.LineHeight=19;bubbleText.MaxHeight=78;bubbleText.TextTrimming=TextTrimming.CharacterEllipsis;stack.Children.Add(bubbleText);
-   bubbleActions=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,12,0,0)};stack.Children.Add(bubbleActions);
+   var body=new Grid();
+   body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+   body.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+   var copy=new StackPanel();body.Children.Add(copy);
+   BuildArtworkContent(body,copy);
+   bubbleText=UI.Text("",13);bubbleText.LineHeight=19;bubbleText.MaxHeight=78;bubbleText.TextTrimming=TextTrimming.CharacterEllipsis;copy.Children.Add(bubbleText);
+   bubbleActions=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,12,0,0)};copy.Children.Add(bubbleActions);
+   stack.Children.Add(body);
    bubble=new Border{Width=316,Background=UI.B(UI.PaperColor),CornerRadius=new CornerRadius(20,20,20,5),Padding=new Thickness(17,12,14,14),Child=stack,Visibility=Visibility.Collapsed,Effect=new DropShadowEffect{BlurRadius=16,ShadowDepth=3,Opacity=.14,Color=Colors.Black}};
    Canvas.SetLeft(bubble,12);Canvas.SetTop(bubble,8);Root.Children.Add(bubble);
    bubbleTail=new Polygon{Fill=UI.B(UI.PaperColor),Points=new PointCollection{new Point(0,0),new Point(20,0),new Point(19,15)},IsHitTestVisible=false,Visibility=Visibility.Collapsed};Canvas.SetLeft(bubbleTail,137);Root.Children.Add(bubbleTail);bubble.SizeChanged+=(s,e)=>PositionBubble(Canvas.GetTop(bubble));bubble.IsVisibleChanged+=(s,e)=>bubbleTail.Visibility=bubble.Visibility;
@@ -373,7 +381,8 @@ namespace LucyDesktop {
     }
     if(changed)Save();
     if(now>=nextChat&&P.Chats&&pending.Count==0){nextChat=now.AddMinutes(40+random.Next(21));pending.Enqueue(RandomNotice());}
-    if(adventure==null&&!userHidden&&now>=nextNotice&&bubble.Visibility!=Visibility.Visible&&pending.Count>0){var n=pending.Dequeue();if((n.ValidUntil==DateTime.MinValue||now<=n.ValidUntil)&&(n.StillRelevant==null||n.StillRelevant())&&(n.Reminder==null||P.Reminders.Contains(n.Reminder)&&n.Reminder.Enabled&&n.Reminder.DoneDate!=now.ToString("yyyy-MM-dd"))&&!TryNoticeActivity(n,now))Say(n,false);}
+    if(adventure==null&&!userHidden&&now>=nextNotice&&bubble.Visibility!=Visibility.Visible&&pending.Count>0){var n=pending.Dequeue();if((n.ValidUntil==DateTime.MinValue||now<=n.ValidUntil)&&(n.StillRelevant==null||n.StillRelevant())&&(n.Reminder==null||P.Reminders.Contains(n.Reminder)&&n.Reminder.Enabled&&n.Reminder.TaskCompleted!=true&&n.Reminder.DoneDate!=now.ToString("yyyy-MM-dd"))&&!TryNoticeActivity(n,now))Say(n,false);}
+    TryShowDailyArt(now);
    }
    if(!Store.TestMode&&historyDay!=now.ToString("yyyy-MM-dd"))RefreshHistory();MaybeStartAdventure(now);
   }
@@ -390,10 +399,15 @@ namespace LucyDesktop {
   void PresentNotice(Notice n,bool manual) {
    if((n.Reminder!=null||n.PlaySound)&&!Scheduler.QuietAt(P,DateTime.Now))NotificationSound.Play(P.SoundEnabled);
    current=n;bubbleTitle.Text=n.Title;bubbleText.Text=n.Text;bubbleActions.Children.Clear();
+   SetArtwork(n.Artwork);
    if(n.AllowDone&&n.Reminder!=null){var done=UI.Button(n.Reminder.Kind=="water"?"İçtim ✓":"Yaptım ✓",()=>{if(n.Reminder.EveryMinutes==0)Tracking.SetDone(P,n.Reminder,true,DateTime.Today,DateTime.Now);if(n.Reminder.Kind=="water")AddWater();Save();HideBubble();happyStart=watch.Elapsed.TotalSeconds;RefreshSettings();},true);bubbleActions.Children.Add(done);
     bubbleActions.Children.Add(UI.Button("10 dk sonra",()=>{HideBubble();var timer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(10)};timer.Tick+=(s,e)=>{timer.Stop();pending.Enqueue(n);};timer.Start();}));
    } else if(n.OpenAction!=null)bubbleActions.Children.Add(UI.Button(n.ActionLabel??"Kaydımı aç",n.OpenAction,true));
-   else if(n.Url!=null)bubbleActions.Children.Add(UI.Button("Kaynağı aç ↗",()=>UI.OpenUrl(n.Url),true));
+   else if(n.Url!=null){
+    var link=UI.Button(n.Artwork!=null?"Eseri aç ↗":"Kaynağı aç ↗",()=>UI.OpenUrl(n.Url),true);
+    if(n.Artwork!=null){link.Padding=new Thickness(10,4,10,4);link.MinHeight=28;}
+    bubbleActions.Children.Add(link);
+   }
    else bubbleActions.Children.Add(UI.Button("Lucy'nin köşesi",()=>OpenSettings(),true));
    bubble.Visibility=Visibility.Visible;bubbleUntil=DateTime.Now.AddSeconds(manual?22:18);nextNotice=DateTime.Now.AddSeconds(90);happyStart=watch.Elapsed.TotalSeconds;
   }
@@ -496,7 +510,25 @@ namespace LucyDesktop {
   public void HidePet(){MinimizePet();EnterPeek();}
   public void MinimizePet(){EndAdventure();userHidden=true;HideBubble();ClosePeek();Hide();}
   public void Quit(){EndAdventure();quitting=true;Close();Application.Current.Shutdown();}
-  internal ContextMenu BuildPetMenu(){var m=new ContextMenu{FontFamily=UI.AppFont,FontSize=16,StaysOpen=false};Action<string,Action> add=(text,action)=>{var i=new MenuItem{Header=text};i.Click+=(s,e)=>action();m.Items.Add(i);};add("Lucy'nin köşesi / Ayarlar",OpenSettings);add("Tarihte bugün",ShowHistory);add("Bir şey söyle",()=>Say(RandomNotice(),true));add("25 dakika odaklan",StartFocus);m.Items.Add(new Separator());add("1 saat uyukla",()=>Snooze(60));add("Hatırlatmalara devam",Resume);add("Biraz hareket",PreviewAdventure);add("Simgeye küçült",MinimizePet);add("Saklan",HidePet);m.Items.Add(new Separator());add("Tamamen çık",Quit);return m;}
+  internal ContextMenu BuildPetMenu(){
+   var m=new ContextMenu{FontFamily=UI.AppFont,FontSize=16,StaysOpen=false};
+   Action<string,Action> add=(text,action)=>{var i=new MenuItem{Header=text};i.Click+=(s,e)=>action();m.Items.Add(i);};
+   add("Lucy'nin köşesi / Ayarlar",OpenSettings);
+   add("Tarihte bugün",ShowHistory);
+   add("Sanatta bugün",ShowArtToday);
+   add("Bir şey söyle",()=>Say(RandomNotice(),true));
+   add("25 dakika odaklan",StartFocus);
+   m.Items.Add(new Separator());
+   add("1 saat uyukla",()=>Snooze(60));
+   add("Hatırlatmalara devam",Resume);
+   add("Biraz hareket",PreviewAdventure);
+   add("Öpücük ver",GiveKiss);
+   add("Simgeye küçült",MinimizePet);
+   add("Saklan",HidePet);
+   m.Items.Add(new Separator());
+   add("Tamamen çık",Quit);
+   return m;
+  }
   ContextMenu activePetMenu;
   void ShowMenu(FrameworkElement target){
    if(activePetMenu!=null)activePetMenu.IsOpen=false;
@@ -548,7 +580,7 @@ namespace LucyDesktop {
    ok(Scheduler.QuietAt(p,day.Date),"Quiet hours start inclusive");ok(Scheduler.QuietAt(p,day.Date.AddHours(2)),"Quiet hours cross midnight");ok(!Scheduler.QuietAt(p,day.Date.AddHours(7)),"Quiet hours end exclusive");p.QuietStart="12:00";p.QuietEnd="14:00";ok(Scheduler.QuietAt(p,day.Date.AddHours(13)),"Daytime quiet window works");p.QuietEnd="12:00";ok(!Scheduler.QuietAt(p,day),"Equal quiet endpoints disable restriction");ok(!Scheduler.ValidTime("24:00")&&!Scheduler.ValidTime("9:00")&&Scheduler.ValidTime("09:00"),"Time validation rejects invalid hours");
    using(var ms=new MemoryStream()){var ser=new DataContractJsonSerializer(typeof(Preferences));ser.WriteObject(ms,p);ms.Position=0;var copy=(Preferences)ser.ReadObject(ms);ok(copy.Name=="Lucy"&&copy.Reminders.Count==6,"Preferences survive a JSON round trip");}
    var cal=HistoryCard.Calendar(new DateTime(2028,2,29));ok(cal.Text.Contains("60.")&&cal.Text.Contains("306"),"Offline calendar handles leap years");
-   FeatureTests.Run(ok); TrackingTests.Run(ok); SectionTests.Run(ok);RequestedListsTests.Run(ok);
+   FeatureTests.Run(ok); TrackingTests.Run(ok); SectionTests.Run(ok);RequestedListsTests.Run(ok);RitimTaskTests.Run(ok);
    File.WriteAllText(output,"PASS: "+passed.Count+Environment.NewLine+string.Join(Environment.NewLine,passed),Encoding.UTF8);
   }catch(Exception e){File.WriteAllText(output,"FAIL: "+e+Environment.NewLine+string.Join(Environment.NewLine,passed),Encoding.UTF8);Environment.ExitCode=1;}}
  }

@@ -9,7 +9,7 @@ using System.Security;
 using System.Text;
 
 namespace LucyDesktop {
- public class ReportSection {public string Title;public List<string> Paragraphs=new List<string>();public List<string[]> Rows=new List<string[]>();public string[] Headers;}
+ public class ReportSection {public string Title;public List<string> Paragraphs=new List<string>();public List<string[]> Rows=new List<string[]>();public string[] Headers;public bool IsWeeklyRoutineTable,IsWeeklyDrinksTable;}
  public class CareReport {public string Title,Intro;public List<ReportSection> Sections=new List<ReportSection>();}
  public static class ProductKnowledge {
   public static readonly string[] Categories={"Nemlendirici","Güneş koruyucu","Retinoid veya retinol","C vitamini","Temizleyici","Diğer"};
@@ -26,17 +26,127 @@ namespace LucyDesktop {
   static readonly CultureInfo Tr=CultureInfo.GetCultureInfo("tr-TR");
   public static DateTime WeekStart(DateTime date){return date.Date.AddDays(-(((int)date.DayOfWeek+6)%7));}
   public static CareReport Build(Preferences p,DateTime start,DateTime end,bool monthly){
-   var result=new CareReport{Title=monthly?"Aylık kişisel bakım ilerleme raporu":"Haftalık kişisel bakım raporu"};string first=Tracking.Key(start),last=Tracking.Key(end);var plans=p.Plans.Where(x=>string.CompareOrdinal(x.Date,first)>=0&&string.CompareOrdinal(x.Date,last)<=0&&SectionNames.IsCare(p,x.Group)).ToList();var logs=p.TaskLogs.Where(x=>string.CompareOrdinal(x.Date,first)>=0&&string.CompareOrdinal(x.Date,last)<=0).ToList();var records=p.RoutineRecords.Where(x=>string.CompareOrdinal(x.Date,first)>=0&&string.CompareOrdinal(x.Date,last)<=0&&SectionNames.IsCare(p,x.Group)).OrderBy(x=>x.Date).ThenBy(x=>x.Group).ToList();
+   var result=new CareReport{Title=monthly?"Aylık kişisel bakım ilerleme raporu":"Haftalık kişisel bakım raporu"};string first=Tracking.Key(start),last=Tracking.Key(end);var plans=p.Plans.Where(x=>string.CompareOrdinal(x.Date,first)>=0&&string.CompareOrdinal(x.Date,last)<=0&&SectionNames.IsCare(p,x.Group)).ToList();var logs=p.TaskLogs.Where(x=>string.CompareOrdinal(x.Date,first)>=0&&string.CompareOrdinal(x.Date,last)<=0).ToList();var periodRecords=p.RoutineRecords.Where(x=>string.CompareOrdinal(x.Date,first)>=0&&string.CompareOrdinal(x.Date,last)<=0).OrderBy(x=>x.Date).ThenBy(x=>x.Group).ToList();
+   var records=periodRecords.Where(x=>SectionNames.IsCare(p,x.Group)).ToList();
    int completed=plans.Count(i=>logs.LastOrDefault(l=>l.Date==i.Date&&l.TaskId==i.TaskId)!=null&&logs.Last(l=>l.Date==i.Date&&l.TaskId==i.TaskId).Done);bool open=DateTime.Now<=end.Date.AddDays(1).AddHours(12);
    result.Intro=start.ToString("d MMMM yyyy",Tr)+" ile "+end.ToString("d MMMM yyyy",Tr)+" arasında kayıtlı "+plans.Count+" bakım görevinin "+completed+" tanesi tamamlandı. "+(open?"Dönem veya geç kayıt penceresi henüz kapanmadı; bu bir ara rapordur.":"Dönemin kayıt penceresi kapandı.")+" Planı bulunmayan günler başarı oranına dahil edilmez.";
+   if(!monthly){
+    result.Sections.Add(WeeklyRoutine(p,logs,records,start,"morning","Sabah kişisel bakım rutini"));
+    result.Sections.Add(WeeklyRoutine(p,logs,records,start,"evening","Akşam kişisel bakım rutini"));
+   }
    var summary=new ReportSection{Title="Rutin özeti",Headers=new[]{"Rutin","Planlı görev","Tamamlanan","Kayıtlı gün"}};
    foreach(var group in new[]{"morning","evening"}.Concat(plans.Select(i=>i.Group)).Distinct()){var items=plans.Where(i=>i.Group==group).ToList();int done=items.Count(i=>logs.LastOrDefault(l=>l.Date==i.Date&&l.TaskId==i.TaskId)!=null&&logs.Last(l=>l.Date==i.Date&&l.TaskId==i.TaskId).Done);summary.Rows.Add(new[]{group=="morning"?"Sabah":group=="evening"?"Akşam":SectionNames.Title(p,group),items.Count.ToString(),done.ToString(),records.Count(r=>r.Group==group).ToString()});}result.Sections.Add(summary);
-   var daily=new ReportSection{Title="Günlük kayıtlar",Headers=new[]{"Tarih","Sabah","Akşam","Su ml","Kafein mg"}};
-   for(var date=start.Date;date<=end.Date;date=date.AddDays(1)){string key=Tracking.Key(date);Func<string,string> cell=group=>{var planned=plans.Where(i=>i.Date==key&&i.Group==group).ToList();var record=records.LastOrDefault(r=>r.Date==key&&r.Group==group);if(date>DateTime.Today)return "Henüz gelmedi";if(planned.Count==0)return record==null?"Plan kaydı yok":record.Status;int done=planned.Count(i=>logs.LastOrDefault(l=>l.Date==key&&l.TaskId==i.TaskId)!=null&&logs.Last(l=>l.Date==key&&l.TaskId==i.TaskId).Done);return done+"/"+planned.Count+(record!=null&&record.Status=="Bugün atladım"?" atlandı":"");};var drinks=p.Drinks.Where(d=>d.Date==key).ToList();daily.Rows.Add(new[]{date.ToString("dd.MM.yyyy"),cell("morning"),cell("evening"),drinks.Any(d=>d.Type=="water")?(drinks.Any(d=>d.Type=="water"&&d.Ml.HasValue)?Tracking.Water(p,date).ToString("0")+(drinks.Any(d=>d.Type=="water"&&!d.Ml.HasValue)?" + bilinmeyen":""):"Hacim bilinmiyor"):"Kayıt yok",drinks.Any(d=>d.Type!="water")?Tracking.Caffeine(p,date).ToString("0.#")+(Tracking.UnknownCaffeine(p,date)>0?" + bilinmeyen":""):"Kayıt yok"});}result.Sections.Add(daily); var steps=new ReportSection{Title="Tamamlanan bakım adımları",Headers=new[]{"Tarih","Rutin","Görev"}};foreach(var log in logs.Where(l=>l.Done&&SectionNames.IsCare(p,l.Group)).OrderBy(l=>l.Date).ThenBy(l=>l.Group))steps.Rows.Add(new[]{log.Date,log.Group=="morning"?"Sabah":log.Group=="evening"?"Akşam":SectionNames.Title(p,log.Group),log.Title});if(steps.Rows.Count==0)steps.Paragraphs.Add("Bu dönemde tamamlanan bakım adımı kaydedilmedi.");result.Sections.Add(steps);
+   if(monthly){
+    var daily=new ReportSection{Title="Günlük kayıtlar",Headers=new[]{"Tarih","Sabah","Akşam","Su ml","Kafein mg"}};
+    for(var date=start.Date;date<=end.Date;date=date.AddDays(1)){
+     string key=Tracking.Key(date);
+     Func<string,string> cell=group=>{
+      var planned=plans.Where(i=>i.Date==key&&i.Group==group).ToList();
+      var record=records.LastOrDefault(r=>r.Date==key&&r.Group==group);
+      if(date>DateTime.Today)return "Henüz gelmedi";
+      if(planned.Count==0)return record==null?"Plan kaydı yok":record.Status;
+      int done=planned.Count(i=>logs.LastOrDefault(l=>l.Date==key&&l.TaskId==i.TaskId)!=null&&logs.Last(l=>l.Date==key&&l.TaskId==i.TaskId).Done);
+      return done+"/"+planned.Count+(record!=null&&record.Status=="Bugün atladım"?" atlandı":"");
+     };
+     daily.Rows.Add(new[]{date.ToString("dd.MM.yyyy"),cell("morning"),cell("evening")}.Concat(DrinkTotals(p,date,"Kayıt yok")).ToArray());
+    }
+    result.Sections.Add(daily);
+
+    var steps=new ReportSection{Title="Tamamlanan bakım adımları",Headers=new[]{"Tarih","Rutin","Görev"}};
+    foreach(var log in logs.Where(l=>l.Done&&SectionNames.IsCare(p,l.Group)).OrderBy(l=>l.Date).ThenBy(l=>l.Group))
+     steps.Rows.Add(new[]{log.Date,log.Group=="morning"?"Sabah":log.Group=="evening"?"Akşam":SectionNames.Title(p,log.Group),log.Title});
+    if(steps.Rows.Count==0)steps.Paragraphs.Add("Bu dönemde tamamlanan bakım adımı kaydedilmedi.");
+    result.Sections.Add(steps);
+   }else{
+    result.Sections.Add(WeeklyDrinks(p,start,end));
+    var showers=(p.Sections??new List<UserSection>()).Where(section=>section.Parent=="care"&&section.SectionType=="shower").OrderBy(section=>section.Order).ToList();
+    if(showers.Count==0)result.Sections.Add(WeeklyRoutine(p,logs,periodRecords,start,"lucy-shower","Duş rutini",true));
+    foreach(var shower in showers)result.Sections.Add(WeeklyRoutine(p,logs,periodRecords,start,shower.Id,shower.Name,true));
+    result.Sections.Add(WeeklyRoutine(p,logs,periodRecords,start,"sport","Spor rutini",true));
+   }
    var diary=new ReportSection{Title="Bakım notları"};foreach(var record in records){var names=p.Products.Where(product=>record.ProductIds!=null&&record.ProductIds.Contains(product.Id)).Select(product=>product.Name);string text=record.Date+" "+(record.Group=="morning"?"sabah":record.Group=="evening"?"akşam":SectionNames.Title(p,record.Group))+" "+record.Status;if(!string.IsNullOrWhiteSpace(record.Note))text+=". "+record.Note;if(names.Any())text+=". Kullanılan ürünler: "+string.Join(", ",names)+".";diary.Paragraphs.Add(text);}if(diary.Paragraphs.Count==0)diary.Paragraphs.Add("Bu dönemde ayrıca kaydedilmiş bir bakım notu yok.");result.Sections.Add(diary);
    var observations=new ReportSection{Title="Kendi cilt gözlemlerin"};Action<string,Func<RoutineRecord,int?>> observation=(name,get)=>{var values=records.Where(r=>get(r).HasValue).ToList();if(values.Count>=2)observations.Paragraphs.Add(name+": ilk kayıt "+values.First().Date+" puan "+get(values.First())+", son kayıt "+values.Last().Date+" puan "+get(values.Last())+". Bunlar 0 ile 5 arasında kendi puanlamandır; ürünün etkisini veya tanı sonucunu göstermez.");else observations.Paragraphs.Add(name+": "+(values.Count==0?"henüz puan kaydı yok.":"tek puan kaydı var; değişim hesaplanmadı."));};observation("Kuruluk",r=>r.Dryness);observation("Kızarıklık",r=>r.Redness);observation("Sivilce görünümü",r=>r.Blemishes);result.Sections.Add(observations);
    var products=new ReportSection{Title="Ürünler ve genel bilgiler"};foreach(var product in p.Products.Where(product=>product.Active||records.Any(record=>record.ProductIds!=null&&record.ProductIds.Contains(product.Id)))){int uses=records.Count(record=>record.ProductIds!=null&&record.ProductIds.Contains(product.Id));products.Paragraphs.Add(product.Name+". Bu dönemde "+uses+" kullanım kaydı. "+(!string.IsNullOrWhiteSpace(product.Ingredients)?"Etiketten girdiğin içerikler: "+product.Ingredients+". ":"")+ProductKnowledge.Info(product.Category));}if(products.Paragraphs.Count==0)products.Paragraphs.Add("Güncel ürün kaydı eklenmedi. Ürünlere göre beklenen değişim çıkarılmadı. Ürünlerim sayfasından güncel ürünlerini ekleyebilirsin.");result.Sections.Add(products);
    var methods=new ReportSection{Title="Hesaplama ve kaynaklar"};methods.Paragraphs.Add("Rutin özeti günlük plan ve tarihli tik kayıtlarından hesaplanır. Geçmişte toplanmamış kayıtlar tahmin edilmez. Su toplamı yalnızca kaydedilen su miktarıdır; kahve su toplamına eklenmez. Kafein hesabı kaydedilmiş içeceklerin bilinen veya referansla tahmin edilen mg değerlerini toplar; belirtilmeyenler ayrıca gösterilir.");methods.Paragraphs.Add("Kafein referansı EFSA: filtre kahve 200 ml için yaklaşık 90 mg; espresso 60 ml için yaklaşık 80 mg; siyah çay 220 ml için yaklaşık 50 mg. Ürün ve hazırlama yöntemine göre değişir. https://www.efsa.europa.eu/en/topics/topic/caffeine");methods.Paragraphs.Add("Granül kahve tahmini, NESCAFÉ üretici örneğindeki 2 g için 50–90 mg aralığının orta değeri 70 mg üzerinden gramla ölçeklenir. Markaya göre değişir; kullanıcı mg girdiyse o değer kullanılır. Eklenen su kafeini artırmaz. https://www.nescafe.com/faq");methods.Paragraphs.Add("Türk kahvesi tahmininde 60 ml için 60 mg referansı kullanılır. Bu, ürünün ölçülmüş kafein değeri değildir; miktar ve adetle ölçeklenir.");result.Sections.Add(methods);return result;
+  }
+  static ReportSection WeeklyDrinks(Preferences p,DateTime start,DateTime end){
+   var section=new ReportSection{
+    Title="Günlük su ve kafein kayıtları",
+    Headers=new[]{"Gün","Su (ml)","Kafein (mg)"},
+    IsWeeklyDrinksTable=true
+   };
+   for(var date=start.Date;date<=end.Date;date=date.AddDays(1)){
+    string day=Tr.TextInfo.ToTitleCase(date.ToString("dddd",Tr))+" "+date.ToString("dd.MM",Tr);
+    section.Rows.Add(new[]{day}.Concat(DrinkTotals(p,date,string.Empty)).ToArray());
+   }
+   return section;
+  }
+
+  static string[] DrinkTotals(Preferences p,DateTime date,string noRecord){
+   string key=Tracking.Key(date);
+   var drinks=p.Drinks.Where(drink=>drink.Date==key).ToList();
+   var water=drinks.Where(drink=>drink.Type=="water").ToList();
+   var caffeine=drinks.Where(drink=>drink.Type!="water").ToList();
+   string waterTotal=noRecord;
+   if(water.Count>0){
+    waterTotal=water.Any(drink=>drink.Ml.HasValue)
+     ? Tracking.Water(p,date).ToString("0")+(water.Any(drink=>!drink.Ml.HasValue)?" + bilinmeyen":"")
+     : "Hacim bilinmiyor";
+   }
+   string caffeineTotal=noRecord;
+   if(caffeine.Count>0){
+    int unknown=Tracking.UnknownCaffeine(p,date);
+    caffeineTotal=unknown==caffeine.Count&&string.IsNullOrEmpty(noRecord)
+     ? "Bilinmiyor"
+     : Tracking.Caffeine(p,date).ToString("0.#")+(unknown>0?" + bilinmeyen":"");
+   }
+   return new[]{waterTotal,caffeineTotal};
+  }
+
+
+  static ReportSection WeeklyRoutine(Preferences p,List<TaskLog> logs,List<RoutineRecord> records,DateTime start,string group,string title,bool includeNoteStatus=false){
+   string[] days={"Pzt","Sal","Çar","Per","Cum","Cmt","Paz"};
+   var dates=Enumerable.Range(0,7).Select(i=>start.AddDays(i)).ToArray();
+   var keys=dates.Select(Tracking.Key).ToArray();
+   var section=new ReportSection{
+    Title=title,
+    IsWeeklyRoutineTable=true,
+    Headers=new[]{"Ürün / bakım adımı"}.Concat(dates.Select(date=>days[((int)date.DayOfWeek+6)%7]+" "+date.ToString("dd.MM",Tr))).ToArray()
+   };
+   var tasks=p.Reminders.Where(task=>task.Group==group).OrderBy(task=>task.Order).ToList();
+   foreach(var task in tasks){
+    section.Rows.Add(WeeklyRoutineRow(task.Title,dates.Select(date=>Tracking.Done(p,task,date))));
+   }
+
+   var currentIds=new HashSet<string>(tasks.Select(task=>task.Id));
+   var pastTasks=logs.Where(log=>log.Group==group&&!currentIds.Contains(log.TaskId)).GroupBy(log=>log.TaskId);
+   foreach(var pastTask in pastTasks){
+    var dailyLogs=pastTask.GroupBy(log=>log.Date).Select(day=>day.Last()).Where(log=>log.Done).ToList();
+    if(dailyLogs.Count==0)continue;
+    var completedDates=new HashSet<string>(dailyLogs.Select(log=>log.Date));
+    var latest=dailyLogs.OrderBy(log=>log.Date,StringComparer.Ordinal).Last();
+    section.Rows.Add(WeeklyRoutineRow(latest.Title,keys.Select(completedDates.Contains)));
+   }
+
+   var uses=keys.Select(key=>{
+    var record=records.LastOrDefault(r=>r.Group==group&&r.Date==key);
+    return new HashSet<string>(record!=null&&record.ProductIds!=null?record.ProductIds:Enumerable.Empty<string>());
+   }).ToArray();
+   foreach(var product in p.Products.Where(product=>uses.Any(day=>day.Contains(product.Id))).OrderBy(product=>product.Name,StringComparer.Create(Tr,true))){
+    section.Rows.Add(WeeklyRoutineRow(product.Name+" (rutin notu)",uses.Select(day=>day.Contains(product.Id))));
+   }
+   if(includeNoteStatus){
+    var statuses=keys.Select(key=>records.LastOrDefault(record=>record.Group==group&&record.Date==key)).ToArray();
+    if(section.Rows.Count==0||statuses.Any(record=>record!=null))
+     section.Rows.Add(WeeklyRoutineRow("Rutin notunda “Yaptım”",statuses.Select(record=>record!=null&&record.Status=="Yaptım")));
+   }
+
+   if(section.Rows.Count==0)section.Paragraphs.Add("Bu rutin için gösterilecek bakım adımı veya ürün kaydı yok.");
+   return section;
+  }
+
+  static string[] WeeklyRoutineRow(string title,IEnumerable<bool> completed){
+   return new[]{title}.Concat(completed.Select(done=>done?"✓":string.Empty)).ToArray();
   }
   static string X(string s){return SecurityElement.Escape(s??"");}
   public static string Export(Preferences p,DateTime start,DateTime end,bool monthly,string folder=null){
